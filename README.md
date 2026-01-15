@@ -221,8 +221,5 @@ Permission.notification.isGranted.then((_) {
 * [ics-openvpn](https://github.com/schwabe/ics-openvpn) for the Android engine
 * [OpenVPNAdapter](https://github.com/ss-abramchuk/OpenVPNAdapter) for the iOS engine
 
-# Support
 
-If you appreciate my work, don't forget to give a thumbs up or support me with a cup of coffee.
 
-<a href="https://paypal.me/nizwar/"><img src="https://raw.githubusercontent.com/andreostrovsky/donate-with-paypal/master/blue.svg" height="40"></a>
