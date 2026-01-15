@@ -3,275 +3,295 @@ import UIKit
 import NetworkExtension
 
 public class SwiftOpenVPNFlutterPlugin: NSObject, FlutterPlugin {
-    private static var utils : VPNUtils! = VPNUtils()
-    
-    private static var EVENT_CHANNEL_VPN_STAGE = "id.laskarmedia.openvpn_flutter/vpnstage"
-    private static var METHOD_CHANNEL_VPN_CONTROL = "id.laskarmedia.openvpn_flutter/vpncontrol"
-     
-    public static var stage: FlutterEventSink?
-    private var initialized : Bool = false
-    
+
+    private static var utils: VPNUtils = VPNUtils()
+
+    private static let EVENT_CHANNEL_VPN_STAGE = "id.laskarmedia.openvpn_flutter/vpnstage"
+    private static let METHOD_CHANNEL_VPN_CONTROL = "id.laskarmedia.openvpn_flutter/vpncontrol"
+
+    private var initialized: Bool = false
+
     public static func register(with registrar: FlutterPluginRegistrar) {
         let instance = SwiftOpenVPNFlutterPlugin()
         instance.onRegister(registrar)
     }
-    
-    public func onRegister(_ registrar: FlutterPluginRegistrar){
-        let vpnControlM = FlutterMethodChannel(name: SwiftOpenVPNFlutterPlugin.METHOD_CHANNEL_VPN_CONTROL, binaryMessenger: registrar.messenger())
-        let vpnStageE = FlutterEventChannel(name: SwiftOpenVPNFlutterPlugin.EVENT_CHANNEL_VPN_STAGE, binaryMessenger: registrar.messenger())
-        
+
+    public func onRegister(_ registrar: FlutterPluginRegistrar) {
+
+        let vpnControlM = FlutterMethodChannel(
+            name: SwiftOpenVPNFlutterPlugin.METHOD_CHANNEL_VPN_CONTROL,
+            binaryMessenger: registrar.messenger()
+        )
+
+        let vpnStageE = FlutterEventChannel(
+            name: SwiftOpenVPNFlutterPlugin.EVENT_CHANNEL_VPN_STAGE,
+            binaryMessenger: registrar.messenger()
+        )
+
         vpnStageE.setStreamHandler(StageHandler())
-        vpnControlM.setMethodCallHandler({(call: FlutterMethodCall, result: @escaping FlutterResult) -> Void in
+
+        vpnControlM.setMethodCallHandler { (call: FlutterMethodCall, result: @escaping FlutterResult) in
             switch call.method {
+
             case "status":
                 SwiftOpenVPNFlutterPlugin.utils.getTraffictStats()
-                result(UserDefaults.init(suiteName: SwiftOpenVPNFlutterPlugin.utils.groupIdentifier)?.string(forKey: "connectionUpdate"))
-                break;
+                let value = UserDefaults(
+                    suiteName: SwiftOpenVPNFlutterPlugin.utils.groupIdentifier
+                )?.string(forKey: "connectionUpdate")
+                result(value)
+
             case "stage":
                 result(SwiftOpenVPNFlutterPlugin.utils.currentStatus())
-                break;
+
             case "initialize":
-                let providerBundleIdentifier: String? = (call.arguments as? [String: Any])?["providerBundleIdentifier"] as? String
-                let localizedDescription: String? = (call.arguments as? [String: Any])?["localizedDescription"] as? String
-                let groupIdentifier: String? = (call.arguments as? [String: Any])?["groupIdentifier"] as? String
-                if providerBundleIdentifier == nil  {
-                    result(FlutterError(code: "-2",
-                                        message: "providerBundleIdentifier content empty or null",
-                                        details: nil));
-                    return;
-                }
-                if localizedDescription == nil  {
-                    result(FlutterError(code: "-3",
-                                        message: "localizedDescription content empty or null",
-                                        details: nil));
-                    return;
-                }
-                if groupIdentifier == nil  {
-                    result(FlutterError(code: "-4",
-                                        message: "groupIdentifier content empty or null",
-                                        details: nil));
-                    return;
-                }
-                SwiftOpenVPNFlutterPlugin.utils.groupIdentifier = groupIdentifier
-                SwiftOpenVPNFlutterPlugin.utils.localizedDescription = localizedDescription
-                SwiftOpenVPNFlutterPlugin.utils.providerBundleIdentifier = providerBundleIdentifier
-                SwiftOpenVPNFlutterPlugin.utils.loadProviderManager{(err:Error?) in
-                    if err == nil{
-                        result(SwiftOpenVPNFlutterPlugin.utils.currentStatus())
-                    }else{
-                        result(FlutterError(code: "-4", message: err?.localizedDescription, details: err?.localizedDescription));
-                    }
-                }
-                self.initialized = true
-                break;
-            case "disconnect":
-                SwiftOpenVPNFlutterPlugin.utils.stopVPN()
-                break;
-            case "connect":
-                if !self.initialized {
-                    result(FlutterError(code: "-1",
-                                        message: "VPNEngine need to be initialize",
-                                        details: nil));
-                }
-                let config: String? = (call.arguments as? [String : Any])? ["config"] as? String
-                let username: String? = (call.arguments as? [String : Any])? ["username"] as? String
-                let password: String? = (call.arguments as? [String : Any])? ["password"] as? String
-                if config == nil{
-                    result(FlutterError(code: "-2",
-                                        message:"Config is empty or nulled",
-                                        details: "Config can't be nulled"))
+                guard
+                    let args = call.arguments as? [String: Any],
+                    let providerBundleIdentifier = args["providerBundleIdentifier"] as? String,
+                    let localizedDescription = args["localizedDescription"] as? String,
+                    let groupIdentifier = args["groupIdentifier"] as? String
+                else {
+                    result(FlutterError(
+                        code: "-1",
+                        message: "Initialization parameters missing",
+                        details: nil
+                    ))
                     return
                 }
-                
-                SwiftOpenVPNFlutterPlugin.utils.configureVPN(config: config, username: username, password: password, completion: {(success:Error?) -> Void in
-                    if(success == nil){
-                        result(nil)
-                    }else{
-                        result(FlutterError(code: "99",
-                                            message: "permission denied",
-                                            details: success?.localizedDescription))
+
+                SwiftOpenVPNFlutterPlugin.utils.providerBundleIdentifier = providerBundleIdentifier
+                SwiftOpenVPNFlutterPlugin.utils.localizedDescription = localizedDescription
+                SwiftOpenVPNFlutterPlugin.utils.groupIdentifier = groupIdentifier
+
+                SwiftOpenVPNFlutterPlugin.utils.loadProviderManager { error in
+                    if let error = error {
+                        result(FlutterError(
+                            code: "-4",
+                            message: error.localizedDescription,
+                            details: nil
+                        ))
+                    } else {
+                        self.initialized = true
+                        result(SwiftOpenVPNFlutterPlugin.utils.currentStatus())
                     }
-                })
-                break;
+                }
+
+            case "connect":
+                guard self.initialized else {
+                    result(FlutterError(
+                        code: "-1",
+                        message: "VPNEngine needs initialization",
+                        details: nil
+                    ))
+                    return
+                }
+
+                guard
+                    let args = call.arguments as? [String: Any],
+                    let config = args["config"] as? String
+                else {
+                    result(FlutterError(
+                        code: "-2",
+                        message: "Config is empty or null",
+                        details: nil
+                    ))
+                    return
+                }
+
+                let username = args["username"] as? String
+                let password = args["password"] as? String
+
+                SwiftOpenVPNFlutterPlugin.utils.configureVPN(
+                    config: config,
+                    username: username,
+                    password: password
+                ) { error in
+                    if let error = error {
+                        result(FlutterError(
+                            code: "99",
+                            message: "permission denied",
+                            details: error.localizedDescription
+                        ))
+                    } else {
+                        result(nil)
+                    }
+                }
+
+            case "disconnect":
+                SwiftOpenVPNFlutterPlugin.utils.stopVPN()
+                result(nil)
+
             case "dispose":
                 self.initialized = false
+                result(nil)
+
             default:
-                break;
+                result(FlutterMethodNotImplemented)
             }
-        })
+        }
     }
-    
-    
+
     class StageHandler: NSObject, FlutterStreamHandler {
+
         func onListen(withArguments arguments: Any?, eventSink events: @escaping FlutterEventSink) -> FlutterError? {
             SwiftOpenVPNFlutterPlugin.utils.stage = events
             return nil
         }
-        
+
         func onCancel(withArguments arguments: Any?) -> FlutterError? {
             SwiftOpenVPNFlutterPlugin.utils.stage = nil
             return nil
         }
     }
-    
-    
 }
-
 
 @available(iOS 9.0, *)
 class VPNUtils {
-    var providerManager: NETunnelProviderManager!
-    var providerBundleIdentifier : String?
-    var localizedDescription : String?
-    var groupIdentifier : String?
-    var stage : FlutterEventSink!
-    var vpnStageObserver : NSObjectProtocol?
-    
-    func loadProviderManager(completion:@escaping (_ error : Error?) -> Void)  {
-        NETunnelProviderManager.loadAllFromPreferences { (managers, error)  in
-            if error == nil {
+
+    var providerManager: NETunnelProviderManager?
+    var providerBundleIdentifier: String?
+    var localizedDescription: String?
+    var groupIdentifier: String?
+
+    var stage: FlutterEventSink?
+    var vpnStageObserver: NSObjectProtocol?
+
+    func loadProviderManager(completion: @escaping (_ error: Error?) -> Void) {
+        NETunnelProviderManager.loadAllFromPreferences { managers, error in
+            if let error = error {
+                completion(error)
+            } else {
                 self.providerManager = managers?.first ?? NETunnelProviderManager()
                 completion(nil)
-            } else {
-                completion(error)
             }
         }
     }
-    
-    func onVpnStatusChanged(notification : NEVPNStatus) {
+
+    func currentStatus() -> String {
+        guard let manager = providerManager else {
+            return "disconnected"
+        }
+        return onVpnStatusChangedString(notification: manager.connection.status) ?? "disconnected"
+    }
+
+    func onVpnStatusChanged(notification: NEVPNStatus) {
         switch notification {
-        case NEVPNStatus.connected:
+        case .connected:
             stage?("connected")
-            break;
-        case NEVPNStatus.connecting:
+        case .connecting:
             stage?("connecting")
-            break;
-        case NEVPNStatus.disconnected:
+        case .disconnected:
             stage?("disconnected")
-            break;
-        case NEVPNStatus.disconnecting:
+        case .disconnecting:
             stage?("disconnecting")
-            break;
-        case NEVPNStatus.invalid:
+        case .invalid:
             stage?("invalid")
-            break;
-        case NEVPNStatus.reasserting:
+        case .reasserting:
             stage?("reasserting")
-            break;
-        default:
-            stage?("null")
-            break;
+        @unknown default:
+            stage?("unknown")
         }
     }
-    
-    func onVpnStatusChangedString(notification : NEVPNStatus?) -> String?{
-        if notification == nil {
-            return "disconnected"
-        }
-        switch notification! {
-        case NEVPNStatus.connected:
-            return "connected";
-        case NEVPNStatus.connecting:
-            return "connecting";
-        case NEVPNStatus.disconnected:
-            return "disconnected";
-        case NEVPNStatus.disconnecting:
-            return "disconnecting";
-        case NEVPNStatus.invalid:
-            return "invalid";
-        case NEVPNStatus.reasserting:
-            return "reasserting";
-        default:
-            return "";
+
+    func onVpnStatusChangedString(notification: NEVPNStatus?) -> String? {
+        guard let status = notification else { return "disconnected" }
+        switch status {
+        case .connected: return "connected"
+        case .connecting: return "connecting"
+        case .disconnected: return "disconnected"
+        case .disconnecting: return "disconnecting"
+        case .invalid: return "invalid"
+        case .reasserting: return "reasserting"
+        @unknown default: return "unknown"
         }
     }
-    
-    func currentStatus() -> String? {
-        if self.providerManager != nil {
-            return onVpnStatusChangedString(notification: self.providerManager.connection.status)}
-        else{
-            return "disconnected"
-        }
-    }
-    
-    func configureVPN(config: String?, username : String?,password : String?,completion:@escaping (_ error : Error?) -> Void) {
-        let configData = config
-        self.providerManager?.loadFromPreferences { error in
-            if error == nil {
-                let tunnelProtocol = NETunnelProviderProtocol()
-                tunnelProtocol.serverAddress = ""
-                tunnelProtocol.providerBundleIdentifier = self.providerBundleIdentifier
-                let nullData = "".data(using: .utf8)
-                tunnelProtocol.providerConfiguration = [
-                    "config": configData?.data(using: .utf8) ?? nullData!,
-                    "groupIdentifier": self.groupIdentifier?.data(using: .utf8) ?? nullData!,
-                    "username" : username?.data(using: .utf8) ?? nullData!,
-                    "password" : password?.data(using: .utf8) ?? nullData!
-                ]
-                tunnelProtocol.disconnectOnSleep = false
-                self.providerManager.protocolConfiguration = tunnelProtocol
-                self.providerManager.localizedDescription = self.localizedDescription // the title of the VPN profile which will appear on Settings
-                self.providerManager.isEnabled = true
-                self.providerManager.saveToPreferences(completionHandler: { (error) in
-                    if error == nil  {
-                        self.providerManager.loadFromPreferences(completionHandler: { (error) in
-                            if error != nil {
-                                completion(error);
-                                return;
-                            }
-                            do {
-                                if self.vpnStageObserver != nil {
-                                    NotificationCenter.default.removeObserver(self.vpnStageObserver!,
-                                                                              name: NSNotification.Name.NEVPNStatusDidChange,
-                                                                              object: nil)
-                                }
-                                self.vpnStageObserver = NotificationCenter.default.addObserver(forName: NSNotification.Name.NEVPNStatusDidChange,
-                                                                                               object: nil ,
-                                                                                               queue: nil) { [weak self] notification in
-                                    let nevpnconn = notification.object as! NEVPNConnection
-                                    let status = nevpnconn.status
-                                    self?.onVpnStatusChanged(notification: status)
-                                }
-                                
-                                if username != nil && password != nil{
-                                    let options: [String : NSObject] = [
-                                        "username": username! as NSString,
-                                        "password": password! as NSString
-                                    ]
-                                    try self.providerManager.connection.startVPNTunnel(options: options)
-                                }else{
-                                    try self.providerManager.connection.startVPNTunnel()
-                                }
-                                completion(nil);
-                            } catch let error {
-                                self.stopVPN()
-                                print("Error info: \(error)")
-                                completion(error);
-                            }
-                        })
-                    } else {
-                        completion(error);
-                    }
-                })
+
+    func configureVPN(
+        config: String,
+        username: String?,
+        password: String?,
+        completion: @escaping (_ error: Error?) -> Void
+    ) {
+
+        providerManager?.loadFromPreferences { error in
+            if let error = error {
+                completion(error)
+                return
             }
-        }
-        
-        
-    }
-    
-    func stopVPN() {
-        self.providerManager.connection.stopVPNTunnel();
-    }
-    
-    func getTraffictStats(){
-        if let session = self.providerManager?.connection as? NETunnelProviderSession {
-            do {
-                try session.sendProviderMessage("OPENVPN_STATS".data(using: .utf8)!) {(data) in
-                    //Do nothing
+
+            let tunnelProtocol = NETunnelProviderProtocol()
+            tunnelProtocol.serverAddress = ""
+            tunnelProtocol.providerBundleIdentifier = self.providerBundleIdentifier
+
+            let emptyData = Data()
+            tunnelProtocol.providerConfiguration = [
+                "config": config.data(using: .utf8) ?? emptyData,
+                "groupIdentifier": self.groupIdentifier?.data(using: .utf8) ?? emptyData,
+                "username": username?.data(using: .utf8) ?? emptyData,
+                "password": password?.data(using: .utf8) ?? emptyData
+            ]
+
+            tunnelProtocol.disconnectOnSleep = false
+
+            self.providerManager?.protocolConfiguration = tunnelProtocol
+            self.providerManager?.localizedDescription = self.localizedDescription
+            self.providerManager?.isEnabled = true
+
+            self.providerManager?.saveToPreferences { error in
+                if let error = error {
+                    completion(error)
+                    return
                 }
-            } catch {
-            // some error
+
+                self.providerManager?.loadFromPreferences { error in
+                    if let error = error {
+                        completion(error)
+                        return
+                    }
+
+                    if self.vpnStageObserver == nil {
+                        self.vpnStageObserver = NotificationCenter.default.addObserver(
+                            forName: .NEVPNStatusDidChange,
+                            object: nil,
+                            queue: nil
+                        ) { [weak self] notification in
+                            guard
+                                let conn = notification.object as? NEVPNConnection
+                            else { return }
+                            self?.onVpnStatusChanged(notification: conn.status)
+                        }
+                    }
+
+                    do {
+                        if let username = username, let password = password {
+                            try self.providerManager?.connection.startVPNTunnel(
+                                options: [
+                                    "username": username as NSString,
+                                    "password": password as NSString
+                                ]
+                            )
+                        } else {
+                            try self.providerManager?.connection.startVPNTunnel()
+                        }
+                        completion(nil)
+                    } catch {
+                        completion(error)
+                    }
+                }
             }
         }
+    }
+
+    func stopVPN() {
+        guard let manager = providerManager else { return }
+
+        let status = manager.connection.status
+        guard status != .disconnected && status != .invalid else { return }
+
+        manager.connection.stopVPNTunnel()
+    }
+
+    func getTraffictStats() {
+        guard let session = providerManager?.connection as? NETunnelProviderSession else { return }
+        try? session.sendProviderMessage("OPENVPN_STATS".data(using: .utf8)!) { _ in }
     }
 }
